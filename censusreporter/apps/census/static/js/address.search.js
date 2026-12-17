@@ -1,5 +1,5 @@
-var GEOCODE_URL = _("https://api.tiles.mapbox.com/v4/geocode/mapbox.places/<%=query%>.json?access_token=<%=token%>&country=us%2Cpr").template()
-var PROXIMITY_GEOCODE_URL = _("https://api.tiles.mapbox.com/v4/geocode/mapbox.places/<%=query%>.json?proximity=<%=lon%>,<%=lat%>&access_token=<%=token%>&country=us%2Cpr").template()
+var GEOCODE_URL = _(GEOCODER_URL + "/v1/geocode?q=<%=query%>").template()
+var PROXIMITY_GEOCODE_URL = _(GEOCODER_URL + "/v1/geocode?q=<%=query%>&lat=<%=lat%>&lon=<%=lon%>").template()
 var REVERSE_GEOCODE_URL = _("https://api.tiles.mapbox.com/v4/geocode/mapbox.places/<%=lng%>,<%=lat%>.json?access_token=<%=token%>&country=us%2Cpr").template()
 
 var PLACE_LAYERS = {}
@@ -49,16 +49,13 @@ function updateLocation(lngLat, label) {
 }
 
 function processGeocoderResults(response) {
-    var results = response.features;
-    results = _.filter(results, function(item) {
-        return item.id.indexOf('address.') == 0;
+    // Normalize the geocoder's GeoJSON features to {place_name, center: [lng, lat]}
+    return _.map(response.features || [], function(feature) {
+        return {
+            place_name: feature.properties.label,
+            center: feature.geometry.coordinates
+        };
     });
-    results = _.map(results, function(item) {
-        // Gets rid of "United States" at the end of the address
-        item.place_name = item.place_name.replace(", United States", "");
-        return item;
-    });
-    return results;
 }
 
 var addressSearchEngine = new Bloodhound({
@@ -69,9 +66,9 @@ var addressSearchEngine = new Bloodhound({
         url: GEOCODE_URL,
         replace: function(url, query) {
             if (window.browser_location) {
-                return PROXIMITY_GEOCODE_URL({ query: encodeURIComponent(query), token: MAPBOX_ACCESS_TOKEN, lon: browser_location.coords.longitude, lat: browser_location.coords.latitude })
+                return PROXIMITY_GEOCODE_URL({ query: encodeURIComponent(query), lon: browser_location.coords.longitude, lat: browser_location.coords.latitude })
             } else {
-                return url({ query: query, token: MAPBOX_ACCESS_TOKEN });
+                return url({ query: encodeURIComponent(query) });
             }
         },
         filter: processGeocoderResults
@@ -81,20 +78,8 @@ addressSearchEngine.initialize();
 
 function selectAddress(obj, datum) {
     $searchInput.typeahead('val', '');
-    if (datum.geometry) {
-        var label = datum.place_name.replace(", United States", "");
-        if (datum.geometry.type == "Point") {
-            var lng = datum.geometry.coordinates[0];
-            var lat = datum.geometry.coordinates[1];
-        } else if (datum.center) {
-            var lng = datum.center[0];
-            var lat = datum.center[1];
-        } else {
-            console.log("Don't know how to handle selection.");
-            window.selection_error = datum;
-            return false
-        }
-        updateLocation(new maplibregl.LngLat(lng, lat), label);
+    if (datum.center) {
+        updateLocation(new maplibregl.LngLat(datum.center[0], datum.center[1]), datum.place_name);
     } else {
         console.log("Don't know how to handle selection.");
         window.selection_error = datum;
@@ -177,7 +162,7 @@ function reverseGeocode(ll, callback) {
 
 
 function geocodeAddress(query, callback) {
-    var url = GEOCODE_URL({ query: encodeURIComponent(query), token: MAPBOX_ACCESS_TOKEN });
+    var url = GEOCODE_URL({ query: encodeURIComponent(query) });
     $.getJSON(url, callback);
 }
 

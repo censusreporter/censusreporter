@@ -1,4 +1,4 @@
-var GEOCODE_URL = _("https://api.tiles.mapbox.com/v4/geocode/mapbox.places/<%=query%>.json?access_token=<%=token%>&country=us%2Cpr").template()
+var GEOCODE_URL = _(GEOCODER_URL + "/v1/geocode?q=<%=query%>").template()
 const selected_url = _.template("/locate/?lat=<%=lat%>&lng=<%=lng%>&address=<%=address%>");
 var API_URL = typeof(CR_API_URL) != 'undefined' ? CR_API_URL : 'https://api.censusreporter.org';
 const MIN_LENGTH = 3;
@@ -56,8 +56,7 @@ function fulltextDataRequest(API_URL, request_term, profile, table, topic) {
 function locationDataRequest(fulltext_data, request_term) {
     return $.ajax({
         url: GEOCODE_URL({
-            query: encodeURIComponent(request_term),
-            token: MAPBOX_ACCESS_TOKEN
+            query: encodeURIComponent(request_term)
         }),
         dataFilter: function(data) {
             data = JSON.parse(data);
@@ -65,14 +64,15 @@ function locationDataRequest(fulltext_data, request_term) {
 
             for (let i = 0; i < data.features.length; i++) {
                 current_result = data.features[i];
+                const label = current_result.properties.label;
                 formatted.push({
-                    label: current_result['place_name'],
-                    value: current_result['place_name'],
+                    label: label,
+                    value: label,
                     subline: "<i class='fa fa-map-marker dingbat'></i> Map this address",
                     url: selected_url({ // See corresponding template at top of file for url format
-                        lat: current_result['center'][1], // latitude
-                        lng: current_result['center'][0], // longitude
-                        address: current_result['place_name']
+                        lat: current_result.geometry.coordinates[1], // latitude
+                        lng: current_result.geometry.coordinates[0], // longitude
+                        address: encodeURIComponent(label)
                     })
                 });
             }
@@ -85,7 +85,7 @@ function locationDataRequest(fulltext_data, request_term) {
 // A house number followed by more text, e.g. "1600 penn"
 const HOUSE_NUMBER_QUERY = /^\d+[a-z]?\s+\S/i;
 
-// Only ask Mapbox to geocode when it can add something: the text looks like a street address, or our own
+// Only ask the geocoder to geocode when it can add something: the text looks like a street address, or our own
 // search found nothing (e.g. a landmark). Place names and ZIP codes are already answered by full-text search.
 function maybeLocationDataRequest(fulltext_data, request_term) {
     if (HOUSE_NUMBER_QUERY.test(request_term.trim()) || fulltext_data.length === 0) {
