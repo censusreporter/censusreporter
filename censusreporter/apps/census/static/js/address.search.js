@@ -147,10 +147,12 @@ if (navigator.geolocation) {
 
 function reverseGeocode(ll, callback) {
     var url = REVERSE_GEOCODE_URL({ lat: ll.lat, lng: ll.lng });
-    // The geocoder only returns an address within 150 m of the point, so fall back to coordinates
+    // The geocoder only returns an address within 150 m of the point, so fall back to the
+    // place/county name (data.admin is optional), then to coordinates
     $.getJSON(url, function(data) {
         var results = processGeocoderResults(data);
-        callback(results.length > 0 ? results[0].place_name : basicLabel(ll), ll);
+        var label = results.length > 0 ? results[0].place_name : (data.admin && data.admin.label);
+        callback(label || basicLabel(ll), ll);
     }).fail(function() {
         callback(basicLabel(ll), ll);
     });
