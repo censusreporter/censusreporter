@@ -1,6 +1,6 @@
 var GEOCODE_URL = _(GEOCODER_URL + "/v1/geocode?q=<%=query%>").template()
 var PROXIMITY_GEOCODE_URL = _(GEOCODER_URL + "/v1/geocode?q=<%=query%>&lat=<%=lat%>&lon=<%=lon%>").template()
-var REVERSE_GEOCODE_URL = _("https://api.tiles.mapbox.com/v4/geocode/mapbox.places/<%=lng%>,<%=lat%>.json?access_token=<%=token%>&country=us%2Cpr").template()
+var REVERSE_GEOCODE_URL = _(GEOCODER_URL + "/v1/reverse?lat=<%=lat%>&lon=<%=lng%>").template()
 
 var PLACE_LAYERS = {}
 var geoSearchAPI = 'https://api.censusreporter.org/1.0/geo/search';
@@ -146,17 +146,13 @@ if (navigator.geolocation) {
 }
 
 function reverseGeocode(ll, callback) {
-    var url = REVERSE_GEOCODE_URL({ lat: ll.lat, lng: ll.lng, token: MAPBOX_ACCESS_TOKEN });
-    $.getJSON(url, function(data, status) {
-        if (status == 'success' && data.features) {
-            var results = processGeocoderResults(data);
-            if (results.length > 0) {
-                var label = data.features[0].place_name.replace(", United States", "");
-                callback(label, ll);
-            }
-        } else {
-            callback(status, ll);
-        }
+    var url = REVERSE_GEOCODE_URL({ lat: ll.lat, lng: ll.lng });
+    // The geocoder only returns an address within 150 m of the point, so fall back to coordinates
+    $.getJSON(url, function(data) {
+        var results = processGeocoderResults(data);
+        callback(results.length > 0 ? results[0].place_name : basicLabel(ll), ll);
+    }).fail(function() {
+        callback(basicLabel(ll), ll);
     });
 }
 
