@@ -883,7 +883,7 @@ class SearchResultsView(TemplateView):
 
         geo_data = []
         geo_resp = r_session.get(
-            "https://addressgeocoder.93b6cf.workers.dev/v1/geocode",
+            "https://geocoder.mapki.com/v1/geocode",
             params={"q": query},
             timeout=5,
         )
