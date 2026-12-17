@@ -881,21 +881,30 @@ class SearchResultsView(TemplateView):
             cr_data = list(filter(lambda x: x.get('sumlevel') not in ['140', '150'], cr_data))
             search_data_all['has_query'] = True
 
-        mb_data = []
-        mapbox_accessToken = "pk.eyJ1IjoiY2Vuc3VzcmVwb3J0ZXIiLCJhIjoiQV9hS01rQSJ9.wtsn0FwmAdRV7cckopFKkA"
-        location_request_url = "https://api.tiles.mapbox.com/v4/geocode/mapbox.places/{0}.json"
-        location_request_url = location_request_url.format(uniurlquote(query))
-        mb_resp = r_session.get(location_request_url, params={"access_token": mapbox_accessToken, "country": "us,pr"})
+        geo_data = []
+        geo_resp = r_session.get(
+            "https://addressgeocoder.93b6cf.workers.dev/v1/geocode",
+            params={"q": query},
+            timeout=5,
+        )
 
-        if mb_resp.status_code == 200:
-            mb_data = mb_resp.json().get('features')
+        if geo_resp.status_code == 200:
+            # Shape each result like the entries the template expects: type, place_name, center [lng, lat]
+            geo_data = [
+                {
+                    "type": "Feature",
+                    "place_name": f['properties']['label'],
+                    "center": f['geometry']['coordinates'],
+                }
+                for f in geo_resp.json().get('features', [])
+            ]
             search_data_all['has_query'] = True
 
-        search_data_all['results'] = cr_data + mb_data
+        search_data_all['results'] = cr_data + geo_data
 
-        if cr_resp.status_code != 200 and mb_resp != 200:
+        if cr_resp.status_code != 200 and geo_resp.status_code != 200:
             error_data = {
-                "location_err": mb_resp.text,
+                "location_err": geo_resp.text,
                 "search_err": cr_resp.text,
             }
             raise_404_with_messages(self.request, error_data)
@@ -958,7 +967,7 @@ class SearchResultsView(TemplateView):
                 # Sort topics alphabetically
                 page_context['topics'] = OrderedDict(sorted(all_topics.items()))
 
-            # "Feature" is an address (Mapbox calls it a location)
+            # "Feature" is an address from the geocoder
             elif item['type'] == "Feature":
                 item['type'] = "address"
                 has_addresses = True
