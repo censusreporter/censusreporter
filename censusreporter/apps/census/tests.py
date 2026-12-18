@@ -1,5 +1,7 @@
+from unittest import mock
+
 from django.test import TestCase
-from .views import GeographyDetailView
+from .views import GeographyDetailView, SearchResultsView, ADDRESS_QUERY
 from .profile import _filter_comparison_item_levels
 
 class ParseTestCase(TestCase):
@@ -35,6 +37,30 @@ class ParseTestCase(TestCase):
         (geoid,slug) = self.view.parse_fragment('61000US50E-O-essex-orleans-state-senate-district-vt')
         self.assertEqual(geoid,'61000US50E-O')
         self.assertEqual(slug,'essex-orleans-state-senate-district-vt')
+
+
+class SearchGeocodeTestCase(TestCase):
+    def test_address_query(self):
+        for q in ['300 Washington Ave N', '793 ho', '123A main', '123-45 Queens Blvd', 'N123W456 Main St', ' 1600 penn']:
+            self.assertTrue(ADDRESS_QUERY.match(q), q)
+        for q in ['55401', 'minneapolis', 'Springfield, IL', 'median income', 'B01001', '16000US2743000']:
+            self.assertFalse(ADDRESS_QUERY.match(q), q)
+
+    def _urls_requested(self, query):
+        with mock.patch('census.views.r_session') as session:
+            session.get.return_value = mock.Mock(status_code=200, json=lambda: {'results': [], 'features': []})
+            SearchResultsView().get_data(query)
+        return [call.args[0] for call in session.get.call_args_list]
+
+    def test_geocoder_called_for_address(self):
+        urls = self._urls_requested('300 Washington Ave N')
+        self.assertTrue(any('geocoder' in u for u in urls))
+
+    def test_geocoder_not_called_for_other_text(self):
+        for q in ['minneapolis', 'median income', '55401']:
+            urls = self._urls_requested(q)
+            self.assertEqual(len(urls), 1, q)
+            self.assertFalse(any('geocoder' in u for u in urls), q)
 
 
 class FilterTestCase(TestCase):

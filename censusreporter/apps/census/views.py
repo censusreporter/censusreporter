@@ -863,6 +863,12 @@ class MakeJSONView(View):
 
         return True
 
+# Text that looks like a street address: a house number, then more text. The number can carry a letter ("123A"), be a
+# hyphenated range ("123-45") or a Wisconsin grid number ("N123W456"). A bare number such as a ZIP code does not match.
+# Keep in step with ADDRESS_QUERY in static/js/full-text-results.js.
+ADDRESS_QUERY = re.compile(r'^\s*(?:[nsew]\d+\s?[nsew]\d+|\d+(?:-\d+)?[a-z]?)\s+\S', re.IGNORECASE)
+
+
 class SearchResultsView(TemplateView):
     template_name = 'search/results.html'
 
@@ -881,14 +887,18 @@ class SearchResultsView(TemplateView):
             cr_data = list(filter(lambda x: x.get('sumlevel') not in ['140', '150'], cr_data))
             search_data_all['has_query'] = True
 
+        # Only ask the geocoder about text that looks like a street address. Everything else (place names, ZIP codes,
+        # table and topic searches) is answered by our own full-text search, and the geocoder would find nothing.
         geo_data = []
-        geo_resp = r_session.get(
-            "https://geocoder.mapki.com/v1/geocode",
-            params={"q": query},
-            timeout=5,
-        )
+        geo_resp = None
+        if ADDRESS_QUERY.match(query):
+            geo_resp = r_session.get(
+                "https://geocoder.mapki.com/v1/geocode",
+                params={"q": query},
+                timeout=5,
+            )
 
-        if geo_resp.status_code == 200:
+        if geo_resp is not None and geo_resp.status_code == 200:
             # Shape each result like the entries the template expects: type, place_name, center [lng, lat]
             geo_data = [
                 {
@@ -902,9 +912,9 @@ class SearchResultsView(TemplateView):
 
         search_data_all['results'] = cr_data + geo_data
 
-        if cr_resp.status_code != 200 and geo_resp.status_code != 200:
+        if cr_resp.status_code != 200 and (geo_resp is None or geo_resp.status_code != 200):
             error_data = {
-                "location_err": geo_resp.text,
+                "location_err": geo_resp.text if geo_resp is not None else "",
                 "search_err": cr_resp.text,
             }
             raise_404_with_messages(self.request, error_data)
